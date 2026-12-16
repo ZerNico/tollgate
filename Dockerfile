@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# The Firefox libraries Camoucat needs (Playwright's Debian 12 list, without libavcodec:
-# Camoucat ships its own codecs). Shared by the browser download and the final image.
+# The Firefox libraries Camoucat needs (Playwright's Debian 12 list), without libavcodec: that
+# system FFmpeg (about 100 MB) only adds H.264 encoding, which hCaptcha doesn't look at. Shared by
+# the browser download and the final image.
 FROM node:24-bookworm-slim AS runtime-base
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates libasound2 libatk1.0-0 libcairo-gobject2 libcairo2 libdbus-1-3 libdbus-glib-1-2 \

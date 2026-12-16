@@ -15,6 +15,8 @@ export interface Challenge {
    * (left to right, top to bottom), answered with tile indices.
    */
   readonly layout: { readonly _tag: "canvas" } | { readonly _tag: "grid"; readonly tiles: number }
+  /** A reference picture the instruction compares to ("bigger than the reference object"), PNG. */
+  readonly reference?: Uint8Array | undefined
 }
 
 export const Point = Schema.Struct({ x: Schema.Number, y: Schema.Number })

@@ -14,7 +14,7 @@ export class Runs extends Context.Service<Runs, {
         const dir = join(settings.runsDir, taskId)
         await mkdir(dir, { recursive: true })
         await writeFile(join(dir, name), data)
-      }).pipe(Effect.catchCause(() => Effect.logWarning("could not save run file", { taskId, name })))
+      }).pipe(Effect.catchCause(() => Effect.logWarning("could not save run file").pipe(Effect.annotateLogs({ taskId, name }))))
     return { save }
   }))
 }

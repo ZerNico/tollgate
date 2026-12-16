@@ -12,11 +12,16 @@ const MAX_ROUNDS = 8
 
 const pause = (ms: number) => Effect.sleep(Duration.millis(ms))
 
-/** Runs a Playwright call, as an unsolvable-captcha failure if it throws. */
+/** The first line of an error's message, to say why a step failed. */
+const reason = (cause: unknown) =>
+  (cause instanceof Error ? cause.message : String(cause)).split("\n")[0]?.slice(0, 200) ?? ""
+
+/** Runs a Playwright call, as an unsolvable-captcha failure (with its reason) if it throws. */
 const pw = <A>(what: string, f: () => Promise<A>) =>
   Effect.tryPromise({
     try: f,
-    catch: (cause) => new SolveError({ code: "ERROR_CAPTCHA_UNSOLVABLE", message: `${what} failed`, cause }),
+    catch: (cause) =>
+      new SolveError({ code: "ERROR_CAPTCHA_UNSOLVABLE", message: `${what} failed: ${reason(cause)}`, cause }),
   })
 
 /**
@@ -87,24 +92,49 @@ const DRAWN_BYTES = 8_000
  * The image of `area`, once hCaptcha has drawn it: retaken for a few seconds while it is still
  * blank.
  */
-const drawnImage = (page: Page, area: Area) =>
+const drawnImage = (page: Page, area: Area, minBytes = DRAWN_BYTES) =>
   Effect.gen(function* () {
     let image = new Uint8Array()
     for (let attempt = 0; attempt < 10; attempt++) {
       image = new Uint8Array(yield* pw("taking the challenge image", () => page.screenshot({ type: "png", clip: area })))
-      if (image.byteLength >= DRAWN_BYTES) break
+      if (image.byteLength >= minBytes) break
       yield* pause(500)
     }
     return image
   })
 
 /**
+ * The reference picture in the instruction banner, if there is one, in page coordinates: the
+ * largest image, canvas or background image in `.challenge-header`.
+ */
+const referenceArea = (page: Page, frame: Frame) =>
+  Effect.gen(function* () {
+    const inFrame = yield* pw("finding the reference picture", () =>
+      frame.evaluate(() => {
+        let best: { x: number; y: number; width: number; height: number } | null = null
+        for (const el of Array.from(document.querySelectorAll(".challenge-header *"))) {
+          const r = el.getBoundingClientRect()
+          const picture = el.tagName === "IMG" || el.tagName === "CANVAS" || getComputedStyle(el).backgroundImage.startsWith("url(")
+          if (picture && r.width >= 40 && r.height >= 40 && (!best || r.width * r.height > best.width * best.height)) {
+            best = { x: r.x, y: r.y, width: r.width, height: r.height }
+          }
+        }
+        return best
+      }))
+    if (!inFrame) return undefined
+    const element = yield* pw("finding the challenge frame", () => frame.frameElement())
+    const offset = yield* pw("measuring the challenge frame", () => element.boundingBox())
+    if (!offset) return undefined
+    return { x: offset.x + inFrame.x, y: offset.y + inFrame.y, width: inFrame.width, height: inFrame.height }
+  })
+
+/**
  * Reads the round on screen into a [`Challenge`], with the page area its image shows.
  *
- * A canvas round is cut off below hCaptcha's instruction banner, which goes in as text only. A grid
- * round keeps the banner: it can hold the reference object the instruction compares the tiles to,
- * and tiles are clicked by element, so the image's layout doesn't matter there. Only visible tiles
- * count, since hCaptcha keeps an earlier grid round's tiles hidden in the frame.
+ * The image is cut off below hCaptcha's instruction banner, which goes in as text only. A grid
+ * round's banner can hold a reference object the instruction compares the tiles to: that picture
+ * goes along on its own. Only visible tiles count, since hCaptcha keeps an earlier grid round's
+ * tiles hidden in the frame.
  */
 const read = (page: Page, frame: Frame) =>
   Effect.gen(function* () {
@@ -114,11 +144,12 @@ const read = (page: Page, frame: Frame) =>
     const tiles = frame.locator(".task-image:visible")
     const tileCount = yield* pw("counting tiles", () => tiles.count())
     let area: Area
+    let reference: Uint8Array | undefined
     if (tileCount >= 2) {
-      const grid = yield* boxOf("the tile grid", frame.locator(".task-grid:visible").first())
-      const header = yield* boxOf("the instruction banner", frame.locator(".challenge-header").first()).pipe(Effect.option)
-      const top = header._tag === "Some" ? Math.min(header.value.y, grid.y) : grid.y
-      area = { x: grid.x, y: top, width: grid.width, height: grid.y + grid.height - top }
+      area = yield* boxOf("the tile grid", frame.locator(".task-grid:visible").first())
+      const refArea = yield* referenceArea(page, frame).pipe(Effect.orElseSucceed(() => undefined))
+      // A small picture: a drawn one is well above 1.5 KB, a blank one below.
+      if (refArea) reference = yield* drawnImage(page, refArea, 1_500)
     } else {
       const canvas = yield* boxOf("the canvas", frame.locator(".challenge-view canvas, canvas").first())
       const header = yield* boxOf("the instruction banner", frame.locator(".challenge-header").first()).pipe(Effect.option)
@@ -133,6 +164,7 @@ const read = (page: Page, frame: Frame) =>
       width,
       height,
       layout: tileCount >= 2 ? { _tag: "grid", tiles: tileCount } : { _tag: "canvas" },
+      reference,
     }
     return { challenge, area, tiles }
   })
@@ -141,8 +173,10 @@ const read = (page: Page, frame: Frame) =>
 const apply = (page: Page, answer: Answer, challenge: Challenge, area: Area, tiles: Locator) =>
   Effect.gen(function* () {
     if (answer.kind === "grid") {
+      // At the tile's center with the mouse, as a person would, not waiting for the element to settle.
       for (const index of answer.tiles) {
-        yield* pw(`clicking tile ${index}`, () => tiles.nth(index).click({ timeout: 5000 }))
+        const box = yield* boxOf(`tile ${index}`, tiles.nth(index))
+        yield* pw(`clicking tile ${index}`, () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2))
         yield* pause(250 + Math.random() * 350)
       }
       return
@@ -174,6 +208,25 @@ const apply = (page: Page, answer: Answer, challenge: Challenge, area: Area, til
 const submit = (frame: Frame) =>
   pw("submitting", () => frame.locator(".button-submit").first().click({ timeout: 5000 }))
 
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.byteLength === b.byteLength && a.every((v, i) => v === b[i])
+
+/**
+ * Waits (up to 10 s) after a submit until the round is over: a token or an error, the challenge
+ * gone, or a different picture in `area`. Reading earlier answers the old round again while
+ * hCaptcha is still switching pages.
+ */
+const roundOver = (page: Page, area: Area, answered: Uint8Array) =>
+  Effect.gen(function* () {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      yield* pause(500)
+      const now = yield* state(page)
+      if (now.token || now.error) return
+      if (!(yield* shownChallenge(page))) return
+      const shot = yield* pw("screenshot", () => page.screenshot({ type: "png", clip: area })).pipe(Effect.option)
+      if (shot._tag === "Some" && !sameBytes(new Uint8Array(shot.value), answered)) return
+    }
+  })
+
 /** Solves hCaptcha: the widget on the caller's origin, each round read, answered and submitted. */
 export class HCaptcha extends Context.Service<HCaptcha, {
   readonly solve: (request: SolveRequest) => Effect.Effect<Solution, SolveError>
@@ -198,7 +251,7 @@ export class HCaptcha extends Context.Service<HCaptcha, {
       )
       yield* pw("opening the page", () => page.goto(request.websiteURL, { waitUntil: "load", timeout: 45_000 }))
       const opened = yield* pw("reading the page", () => page.evaluate(() => ({ title: document.title, url: location.href, widget: document.body.getAttribute("data-tg-ready") === "1" })))
-      yield* Effect.logInfo("page opened", opened)
+      yield* Effect.logDebug("page opened").pipe(Effect.annotateLogs(opened))
       const pageShot = yield* pw("screenshot", () => page.screenshot({ type: "png" })).pipe(Effect.option)
       if (pageShot._tag === "Some") yield* runs.save(request.taskId, "0-page.png", new Uint8Array(pageShot.value))
 
@@ -227,26 +280,33 @@ export class HCaptcha extends Context.Service<HCaptcha, {
         // The challenge can close or reload between the check and the read: look again next turn.
         const reading = yield* read(page, frame).pipe(Effect.result)
         if (reading._tag === "Failure") {
-          yield* Effect.logInfo("hcaptcha round not readable, looking again", { taskId: request.taskId, round, why: reading.failure.message })
+          yield* Effect.logInfo("round not readable, looking again").pipe(Effect.annotateLogs({ round, why: reading.failure.message }))
           continue
         }
         const { challenge, area, tiles } = reading.success
-        yield* Effect.logInfo("hcaptcha round", { taskId: request.taskId, round, instruction: challenge.instruction, layout: challenge.layout._tag })
+        yield* Effect.logInfo("round").pipe(Effect.annotateLogs({ round, instruction: challenge.instruction, layout: challenge.layout._tag }))
         yield* runs.save(request.taskId, `${round}-challenge.png`, challenge.image)
+        if (challenge.reference) yield* runs.save(request.taskId, `${round}-reference.png`, challenge.reference)
         const answer = yield* vision.answer(challenge).pipe(
           Effect.mapError((e) => new SolveError({ code: "ERROR_CAPTCHA_UNSOLVABLE", message: e.message, cause: e })),
         )
         yield* runs.save(request.taskId, `${round}-answer.json`, JSON.stringify({ instruction: challenge.instruction, answer }, null, 2))
-        yield* apply(page, answer, challenge, area, tiles)
+        // A step that fails (an overlay over the tiles, a page switching) gets the round read again.
+        const applied = yield* apply(page, answer, challenge, area, tiles).pipe(Effect.result)
+        if (applied._tag === "Failure") {
+          yield* Effect.logInfo("answer not carried out, looking again").pipe(Effect.annotateLogs({ round, why: applied.failure.message }))
+          continue
+        }
         yield* pause(500)
         const shot = yield* pw("screenshot", () => page.screenshot({ type: "png", clip: area })).pipe(Effect.option)
         if (shot._tag === "Some") yield* runs.save(request.taskId, `${round}-clicked.png`, new Uint8Array(shot.value))
         yield* submit(frame)
+        yield* roundOver(page, area, shot._tag === "Some" ? new Uint8Array(shot.value) : challenge.image)
       }
 
       const { token } = yield* state(page)
       const userAgent = yield* pw("reading the user agent", () => page.evaluate(() => navigator.userAgent))
-      yield* Effect.logInfo("hcaptcha solved", { taskId: request.taskId, rounds: round })
+      yield* Effect.logInfo("solved").pipe(Effect.annotateLogs({ rounds: round }))
       return { token: token!, userAgent }
     }, Effect.scoped)
 

@@ -49,16 +49,18 @@ export class Browser extends Context.Service<Browser, {
               locale: settings.locale,
               os: settings.browserOs,
               ...(proxy ? { proxy } : {}),
+              // The notices left (an HTTP proxy carries no UDP, canvas readback noise) are expected.
+              i_know_what_im_doing: true,
             }),
           catch: (cause) => new BrowserError({ message: "Camoucat did not start", cause }),
         })
         browsers.set(key, browser)
-        yield* Effect.logInfo("Camoucat started", {
+        yield* Effect.logInfo("Camoucat started").pipe(Effect.annotateLogs({
           version: browser.version(),
           os: settings.browserOs,
           proxy: proxy?.server ?? "none",
           browsers: browsers.size,
-        })
+        }))
         return browser
       }))
 

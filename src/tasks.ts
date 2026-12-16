@@ -44,7 +44,12 @@ export class Tasks extends Context.Service<Tasks, {
             const failure = error instanceof SolveError
               ? error
               : new SolveError({ code: "ERROR_CAPTCHA_UNSOLVABLE", message: `the solve crashed: ${Cause.pretty(cause).split("\n")[0]}`, cause })
-            return Effect.logWarning("task failed", { taskId, code: failure.code, message: failure.message }, error instanceof SolveError ? "" : Cause.pretty(cause)).pipe(
+            return Effect.logWarning("task failed").pipe(
+              Effect.annotateLogs({
+                code: failure.code,
+                reason: failure.message,
+                ...(error instanceof SolveError ? {} : { cause: Cause.pretty(cause) }),
+              }),
               Effect.andThen(Effect.sync(() => tasks.set(taskId, { _tag: "Failed", at: Date.now(), error: failure }))),
             )
           },
@@ -56,7 +61,9 @@ export class Tasks extends Context.Service<Tasks, {
       const taskId = crypto.randomUUID()
       tasks.set(taskId, { _tag: "Processing", at: Date.now() })
       yield* FiberSet.run(fibers, run(taskId, { ...request, taskId }))
-      yield* Effect.logInfo("task created", { taskId, websiteURL: request.websiteURL, proxied: request.proxy !== undefined })
+      yield* Effect.logInfo("task created").pipe(
+        Effect.annotateLogs({ taskId, websiteURL: request.websiteURL, proxied: request.proxy !== undefined }),
+      )
       return taskId
     })
 
