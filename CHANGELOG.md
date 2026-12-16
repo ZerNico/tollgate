@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/ZerNico/tollgate/compare/v0.2.0...v0.2.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* grid rounds show their reference, and blank or stale rounds are retried ([e857274](https://github.com/ZerNico/tollgate/commit/e85727495306569705fe057c0ed25397c5e3cc56))
+* one browser per proxy ([c057a49](https://github.com/ZerNico/tollgate/commit/c057a4981f2b948118222f6dddec26da591e7b9e))
+
 ## [0.2.0](https://github.com/ZerNico/tollgate/compare/v0.1.0...v0.2.0) (2026-12-16)
 
 
