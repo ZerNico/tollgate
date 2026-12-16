@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional: build and publish the image of an existing release (vX.Y.Z)'
+        type: string
+        required: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -22,52 +27,82 @@ jobs:
       pull-requests: write
       issues: write
     outputs:
-      created: ${{ steps.please.outputs.release_created }}
-      tag: ${{ steps.please.outputs.tag_name }}
-      version: ${{ steps.please.outputs.version }}
-      sha: ${{ steps.please.outputs.sha }}
+      tag: ${{ steps.target.outputs.tag }}
+      version: ${{ steps.target.outputs.version }}
+      revision: ${{ steps.target.outputs.revision }}
     steps:
       - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
+        if: inputs.tag == ''
         id: please
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-  image:
+      - name: The release to build an image for
+        id: target
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || (steps.please.outputs.release_created == 'true' && steps.please.outputs.tag_name || '') }}
+        run: |
+          set -euo pipefail
+          if [[ -z $TAG ]]; then
+            echo "No release, no image."
+            exit 0
+          fi
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          # Only releases from main's history.
+          gh api "repos/$GITHUB_REPOSITORY/compare/$revision...main" --jq .status | grep -Ex 'identical|ahead'
+          {
+            echo "tag=$TAG"
+            echo "version=${TAG#v}"
+            echo "revision=$revision"
+          } >> "$GITHUB_OUTPUT"
+  amd64:
     needs: please
-    if: needs.please.outputs.created == 'true'
+    if: needs.please.outputs.tag != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      runner: ubuntu-24.04
+      platform: linux/amd64
+      revision: ${{ needs.please.outputs.revision }}
+      version: ${{ needs.please.outputs.version }}
+  arm64:
+    needs: please
+    if: needs.please.outputs.tag != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      runner: ubuntu-24.04-arm
+      platform: linux/arm64
+      revision: ${{ needs.please.outputs.revision }}
+      version: ${{ needs.please.outputs.version }}
+  tag:
+    needs: [please, amd64, arm64]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ needs.please.outputs.sha }}
-          persist-credentials: false
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Image name
-        id: meta
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          provenance: mode=max
-          sbom: true
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ needs.please.outputs.version }}
-            ${{ steps.meta.outputs.image }}:latest
-          labels: |
-            org.opencontainers.image.title=tollgate
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ needs.please.outputs.sha }}
-            org.opencontainers.image.version=${{ needs.please.outputs.version }}
-            org.opencontainers.image.licenses=MIT
+      - name: Join both platforms under the version and latest
+        env:
+          VERSION: ${{ needs.please.outputs.version }}
+          AMD64: ${{ needs.amd64.outputs.digest }}
+          ARM64: ${{ needs.arm64.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools create --tag "$image:$VERSION" --tag "$image:latest" \
+            "$image@$AMD64" "$image@$ARM64"
+          docker buildx imagetools inspect "$image:$VERSION"
