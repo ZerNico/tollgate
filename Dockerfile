@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # The Firefox libraries Camoucat needs (Playwright's Debian 12 list), without libavcodec: that
 # system FFmpeg (about 100 MB) only adds H.264 encoding, which hCaptcha doesn't look at. Shared by
 # the browser download and the final image.
