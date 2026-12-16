@@ -1,7 +1,7 @@
 import type { Frame, Locator, Page } from "playwright-core"
 import { Context, Duration, Effect, Layer } from "effect"
 import { Browser } from "../browser.ts"
-import { type Answer, type Challenge, pngSize } from "../challenge.ts"
+import { type Answer, type Challenge, pngSize, problemWith } from "../challenge.ts"
 import { Runs } from "../runs.ts"
 import { Settings } from "../settings.ts"
 import { SolveError, type SolveRequest, type Solution } from "../solve.ts"
@@ -169,14 +169,18 @@ const read = (page: Page, frame: Frame) =>
     return { challenge, area, tiles }
   })
 
-/** Carries out `answer` with the mouse, with image pixels mapped onto `area`. */
-const apply = (page: Page, answer: Answer, challenge: Challenge, area: Area, tiles: Locator) =>
+/**
+ * Carries out `answer` with the mouse, with image pixels mapped onto `area`. `done.clicks` counts
+ * the clicks and drags made, so a failure tells whether the round was touched.
+ */
+const apply = (page: Page, answer: Answer, challenge: Challenge, area: Area, tiles: Locator, done: { clicks: number }) =>
   Effect.gen(function* () {
     if (answer.kind === "grid") {
       // At the tile's center with the mouse, as a person would, not waiting for the element to settle.
       for (const index of answer.tiles) {
         const box = yield* boxOf(`tile ${index}`, tiles.nth(index))
         yield* pw(`clicking tile ${index}`, () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2))
+        done.clicks += 1
         yield* pause(250 + Math.random() * 350)
       }
       return
@@ -187,6 +191,7 @@ const apply = (page: Page, answer: Answer, challenge: Challenge, area: Area, til
       for (const point of answer.points) {
         const at = toPage(point)
         yield* pw("clicking", () => page.mouse.click(at.x, at.y))
+        done.clicks += 1
         yield* pause(300 + Math.random() * 400)
       }
     } else {
@@ -199,6 +204,7 @@ const apply = (page: Page, answer: Answer, challenge: Challenge, area: Area, til
           await page.mouse.move(to.x, to.y, { steps: 20 })
           await page.mouse.up()
         })
+        done.clicks += 1
         yield* pause(400)
       }
     }
@@ -291,9 +297,18 @@ export class HCaptcha extends Context.Service<HCaptcha, {
           Effect.mapError((e) => new SolveError({ code: "ERROR_CAPTCHA_UNSOLVABLE", message: e.message, cause: e })),
         )
         yield* runs.save(request.taskId, `${round}-answer.json`, JSON.stringify({ instruction: challenge.instruction, answer }, null, 2))
-        // A step that fails (an overlay over the tiles, a page switching) gets the round read again.
-        const applied = yield* apply(page, answer, challenge, area, tiles).pipe(Effect.result)
+        // An answer that doesn't fit the round is asked for again, before anything is clicked.
+        const problem = problemWith(answer, challenge)
+        if (problem) {
+          yield* Effect.logInfo("unusable answer, asking again").pipe(Effect.annotateLogs({ round, why: problem }))
+          continue
+        }
+        // A step that fails before the first click (an overlay over the tiles, a page switching) gets
+        // the round read again. After a click it can't: a second click on a tile unselects it.
+        const done = { clicks: 0 }
+        const applied = yield* apply(page, answer, challenge, area, tiles, done).pipe(Effect.result)
         if (applied._tag === "Failure") {
+          if (done.clicks > 0) return yield* applied.failure
           yield* Effect.logInfo("answer not carried out, looking again").pipe(Effect.annotateLogs({ round, why: applied.failure.message }))
           continue
         }

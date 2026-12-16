@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Answer, pngSize } from "../src/challenge.ts"
+import { Answer, pngSize, problemWith } from "../src/challenge.ts"
 
 /** A minimal PNG header (signature + IHDR) for the given size. */
 const png = (width: number, height: number) => {
@@ -38,4 +38,30 @@ describe("Answer", () => {
       const result = yield* Effect.exit(decode({ kind: "wave", points: [] }))
       expect(result._tag).toBe("Failure")
     }))
+})
+
+describe("problemWith", () => {
+  const grid = { instruction: "", image: new Uint8Array(), width: 380, height: 380, layout: { _tag: "grid" as const, tiles: 9 } }
+  const canvas = { instruction: "", image: new Uint8Array(), width: 500, height: 360, layout: { _tag: "canvas" as const } }
+
+  it("accepts answers that fit the round", () => {
+    expect(problemWith({ kind: "grid", tiles: [0, 4, 8] }, grid)).toBeUndefined()
+    expect(problemWith({ kind: "grid", tiles: [] }, grid)).toBeUndefined()
+    expect(problemWith({ kind: "points", points: [{ x: 10, y: 350 }] }, canvas)).toBeUndefined()
+    expect(problemWith({ kind: "drag", moves: [{ from: { x: 0, y: 0 }, to: { x: 500, y: 360 } }] }, canvas)).toBeUndefined()
+  })
+
+  it("rejects tiles outside the grid or named twice", () => {
+    expect(problemWith({ kind: "grid", tiles: [0, 3, 9] }, grid)).toBe("tile 9 is outside the 9 tiles")
+    expect(problemWith({ kind: "grid", tiles: [-1] }, grid)).toBe("tile -1 is outside the 9 tiles")
+    expect(problemWith({ kind: "grid", tiles: [2, 2] }, grid)).toBe("a tile is named twice")
+  })
+
+  it("rejects points outside the image, empty answers and the wrong kind", () => {
+    expect(problemWith({ kind: "points", points: [{ x: 501, y: 10 }] }, canvas)).toBe("a point is outside the image")
+    expect(problemWith({ kind: "points", points: [] }, canvas)).toBe("no points")
+    expect(problemWith({ kind: "drag", moves: [] }, canvas)).toBe("no moves")
+    expect(problemWith({ kind: "grid", tiles: [1] }, canvas)).toBe("tiles answered for a picture")
+    expect(problemWith({ kind: "points", points: [{ x: 1, y: 1 }] }, grid)).toBe("points answered for a grid")
+  })
 })
