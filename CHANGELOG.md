@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/ZerNico/tollgate/compare/v0.2.1...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* LOG_LEVEL and LOG_FORMAT, steadier rounds and a separate reference picture ([#4](https://github.com/ZerNico/tollgate/issues/4)) ([ffdbaf0](https://github.com/ZerNico/tollgate/commit/ffdbaf0f62c5770bb5adff629081f23f65075d7e))
+
 ## [0.2.1](https://github.com/ZerNico/tollgate/compare/v0.2.0...v0.2.1) (2026-12-16)
 
 
