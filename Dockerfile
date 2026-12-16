@@ -1,7 +1,7 @@
 # The Firefox libraries Camoucat needs (Playwright's Debian 12 list), without libavcodec: that
 # system FFmpeg (about 100 MB) only adds H.264 encoding, which hCaptcha doesn't look at. Shared by
 # the browser download and the final image.
-FROM node:24-bookworm-slim AS runtime-base
+FROM public.ecr.aws/docker/library/node:24-bookworm-slim AS runtime-base
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates libasound2 libatk1.0-0 libcairo-gobject2 libcairo2 libdbus-1-3 libdbus-glib-1-2 \
       libfontconfig1 libfreetype6 libgdk-pixbuf-2.0-0 libglib2.0-0 libgtk-3-0 libharfbuzz0b \
@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
-FROM node:24-bookworm-slim AS pnpm
+FROM public.ecr.aws/docker/library/node:24-bookworm-slim AS pnpm
 WORKDIR /app
 RUN npm install -g pnpm@11.20.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
