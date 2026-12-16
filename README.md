@@ -1,4 +1,4 @@
-# tollgate
+<h1 align="center"><img src="assets/logo/wordmark.svg" alt="tollgate" width="360"></h1>
 
 Self-hosted hCaptcha solving with a YesCaptcha-compatible API, a stealth browser and the vision model you choose.
 
