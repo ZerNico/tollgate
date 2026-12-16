@@ -23,17 +23,17 @@ export class Browser extends Context.Service<Browser, {
     const settings = yield* Settings
     const browser: PwBrowser = yield* Effect.acquireRelease(
       Effect.tryPromise({
-        try: () => Camoucat({ headless: settings.headless, humanize: true, locale: settings.locale }),
+        try: () => Camoucat({ headless: settings.headless, humanize: true, locale: settings.locale, os: settings.browserOs }),
         catch: (cause) => new BrowserError({ message: "Camoucat did not start", cause }),
       }),
       (b) => Effect.promise(() => b.close()).pipe(Effect.ignore),
     )
-    yield* Effect.logInfo("Camoucat started", { version: browser.version(), headless: settings.headless })
+    yield* Effect.logInfo("Camoucat started", { version: browser.version(), os: settings.browserOs, headless: settings.headless })
 
     const page = Effect.fn("Browser.page")(function* (proxy?: Proxy) {
       const context = yield* Effect.acquireRelease(
         Effect.tryPromise({
-          try: () => NewContext(browser, proxy ? { proxy } : {}),
+          try: () => NewContext(browser, { os: settings.browserOs, ...(proxy ? { proxy } : {}) }),
           catch: (cause) => new BrowserError({ message: "no browser context", cause }),
         }),
         (c) => Effect.promise(() => c.close()).pipe(Effect.ignore),

@@ -14,6 +14,8 @@ export interface SettingsShape {
   readonly visionSystemPrompt: string | undefined
   /** Browser locale, so challenge instructions come in a known language. */
   readonly locale: string
+  /** The OS the browser fingerprint claims to be. */
+  readonly browserOs: "windows" | "macos" | "linux"
   readonly headless: boolean
   /** Solves at once. */
   readonly concurrency: number
@@ -34,6 +36,7 @@ const config = Config.all({
     Config.map((prompt) => (prompt.trim() === "" ? undefined : prompt)),
   ),
   locale: Config.String("LOCALE").pipe(Config.withDefault("de-DE")),
+  browserOs: Config.Literals(["windows", "macos", "linux"], "BROWSER_OS").pipe(Config.withDefault("windows" as const)),
   headless: Config.Boolean("HEADLESS").pipe(Config.withDefault(true)),
   concurrency: Config.Int("CONCURRENCY").pipe(Config.withDefault(2)),
   solveTimeout: Config.Duration("SOLVE_TIMEOUT").pipe(Config.withDefault(Duration.seconds(170))),

@@ -15,21 +15,23 @@
   "packageManager": "pnpm@11.20.0",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
+    "build": "node scripts/build.ts",
     "fetch-browser": "node scripts/fetch-browser.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "tsc --noEmit && vitest run"
+    "check": "tsc --noEmit && vitest run && pnpm build"
   },
   "dependencies": {
-    "@effect/ai-openai-compat": "4.2.1",
-    "@effect/platform-node": "4.2.1",
     "camoucore": "0.8.3",
-    "effect": "4.2.1",
     "playwright-core": "1.62.1"
   },
   "devDependencies": {
+    "@effect/ai-openai-compat": "4.2.1",
+    "@effect/platform-node": "4.2.1",
     "@effect/vitest": "4.2.1",
     "@types/node": "^24.19.5",
+    "effect": "4.2.1",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
