@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/ZerNico/tollgate/compare/v0.1.0...v0.2.0) (2026-12-16)
+
+
+### Features
+
+* BROWSER_OS pins the fingerprint OS, and a slimmer image ([e0f424d](https://github.com/ZerNico/tollgate/commit/e0f424d969b2d9615a8084209c761622149ff7cf))
+
 ## 0.1.0 (2026-12-16)
 
 
