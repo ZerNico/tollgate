@@ -52,6 +52,8 @@ jobs:
           outputs: type=image,name=${{ steps.meta.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
           labels: |
             org.opencontainers.image.title=tollgate
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

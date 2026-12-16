@@ -30,6 +30,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the image and check that it starts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          docker build --tag tollgate:ci .
+          docker build --secret id=github_token,env=GITHUB_TOKEN --tag tollgate:ci .
           bash scripts/smoke-image.sh tollgate:ci

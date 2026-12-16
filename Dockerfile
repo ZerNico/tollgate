@@ -31,13 +31,16 @@ RUN --mount=type=cache,id=tollgate-pnpm,target=/pnpm/store \
     pnpm install --store-dir=/pnpm/store --frozen-lockfile --prod --ignore-scripts
 
 # Download Camoucat and its fingerprint data, and drop the fonts the fingerprint OS never reads.
+# Camoucat looks up its releases on the GitHub API, which rate-limits anonymous calls. A
+# `github_token` build secret (optional) is used for that and never lands in a layer.
 FROM runtime-base AS browser
 ARG BROWSER_OS=windows
 ENV XDG_CACHE_HOME=/opt/cache
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY scripts/fetch-browser.ts scripts/prune-fonts.ts ./scripts/
-RUN node scripts/fetch-browser.ts && node scripts/prune-fonts.ts "$BROWSER_OS" \
+RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN \
+    node scripts/fetch-browser.ts && node scripts/prune-fonts.ts "$BROWSER_OS" \
     && rm -rf /opt/cache/fontconfig /opt/cache/camoucat/fontconfig
 
 FROM runtime-base
