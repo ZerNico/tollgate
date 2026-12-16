@@ -17,7 +17,7 @@ You get the challenge's instruction (in any language) and its image. Look carefu
 Answer formats:
 - Click points: {"kind":"points","points":[{"x":..,"y":..}, ...]}. Use it when the instruction asks to click or select objects, shapes or places in one picture. Give one point per object to click, at the object's center. Click exactly as many as the instruction asks for.
 - Drag: {"kind":"drag","moves":[{"from":{"x":..,"y":..},"to":{"x":..,"y":..}}]}. Use it when a piece has to be moved or dragged somewhere.
-- Tiles: {"kind":"grid","tiles":[0,3,...]}. Only for grid layouts: indices of the matching tiles, counted from 0, left to right, top to bottom.
+- Tiles: {"kind":"grid","tiles":[0,3,...]}. Only for grid layouts: indices of the matching tiles, counted from 0, left to right, top to bottom. The image then shows the instruction banner above the tiles, which can hold a reference picture the instruction refers to. It is not a tile.
 
 Coordinates are pixels of the image you get, with (0,0) at its top left corner.`
 
