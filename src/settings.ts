@@ -1,0 +1,41 @@
+import { Config, Context, Duration, Effect, Layer, type Redacted } from "effect"
+
+/** Everything tollgate reads from the environment. */
+export interface SettingsShape {
+  readonly host: string
+  readonly port: number
+  /** The key callers send as `clientKey`. */
+  readonly clientKey: Redacted.Redacted<string>
+  /** OpenAI-compatible endpoint (chat completions) for the vision model. */
+  readonly modelUrl: string
+  readonly modelName: string
+  readonly modelKey: Redacted.Redacted<string>
+  /** Browser locale, so challenge instructions come in a known language. */
+  readonly locale: string
+  readonly headless: boolean
+  /** Solves at once. */
+  readonly concurrency: number
+  readonly solveTimeout: Duration.Duration
+  /** Where each solve's screenshots go. */
+  readonly runsDir: string
+}
+
+const config = Config.all({
+  host: Config.String("HOST").pipe(Config.withDefault("127.0.0.1")),
+  port: Config.Port("PORT").pipe(Config.withDefault(8000)),
+  clientKey: Config.Redacted("CLIENT_KEY"),
+  modelUrl: Config.String("MODEL_URL"),
+  modelName: Config.String("MODEL_NAME"),
+  modelKey: Config.Redacted("MODEL_KEY"),
+  locale: Config.String("LOCALE").pipe(Config.withDefault("de-DE")),
+  headless: Config.Boolean("HEADLESS").pipe(Config.withDefault(true)),
+  concurrency: Config.Int("CONCURRENCY").pipe(Config.withDefault(2)),
+  solveTimeout: Config.Duration("SOLVE_TIMEOUT").pipe(Config.withDefault(Duration.seconds(170))),
+  runsDir: Config.String("RUNS_DIR").pipe(Config.withDefault("runs")),
+})
+
+export class Settings extends Context.Service<Settings, SettingsShape>()("tollgate/Settings") {
+  static readonly layer = Layer.effect(Settings, Effect.gen(function* () {
+    return yield* config
+  }))
+}
