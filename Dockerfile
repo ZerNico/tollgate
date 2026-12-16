@@ -56,4 +56,4 @@ COPY --from=browser --chown=node:node /opt/cache /opt/cache
 USER node
 VOLUME ["/data"]
 EXPOSE 8000
-CMD ["node", "dist/main.js"]
+CMD ["node", "--no-warnings", "dist/main.js"]
