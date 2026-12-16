@@ -10,7 +10,8 @@ export class VisionError extends Data.TaggedError("VisionError")<{
   readonly cause?: unknown
 }> {}
 
-const SYSTEM = `You solve image challenges from CAPTCHA widgets (hCaptcha and similar) for an automated login.
+/** The built-in system prompt. `VISION_SYSTEM_PROMPT` replaces it. */
+export const SYSTEM = `You solve image challenges from CAPTCHA widgets (hCaptcha and similar) for an automated login.
 You get the challenge's instruction (in any language) and its image. Look carefully, then answer with JSON only, no other text.
 
 Answer formats:
@@ -40,10 +41,11 @@ export class Vision extends Context.Service<Vision, {
 }>()("tollgate/Vision") {
   static readonly layerNoDeps = Layer.effect(Vision, Effect.gen(function* () {
     const model = yield* LanguageModel.LanguageModel
+    const system = (yield* Settings).visionSystemPrompt ?? SYSTEM
     const answer = Effect.fn("Vision.answer")(function* (challenge: Challenge) {
       const response = yield* model.generateText({
         prompt: [
-          { role: "system", content: SYSTEM },
+          { role: "system", content: system },
           {
             role: "user",
             content: [

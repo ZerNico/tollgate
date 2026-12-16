@@ -10,6 +10,8 @@ export interface SettingsShape {
   readonly modelUrl: string
   readonly modelName: string
   readonly modelKey: Redacted.Redacted<string>
+  /** Replaces the built-in system prompt of the vision step, when set. */
+  readonly visionSystemPrompt: string | undefined
   /** Browser locale, so challenge instructions come in a known language. */
   readonly locale: string
   readonly headless: boolean
@@ -27,6 +29,10 @@ const config = Config.all({
   modelUrl: Config.String("MODEL_URL"),
   modelName: Config.String("MODEL_NAME"),
   modelKey: Config.Redacted("MODEL_KEY"),
+  visionSystemPrompt: Config.String("VISION_SYSTEM_PROMPT").pipe(
+    Config.withDefault(""),
+    Config.map((prompt) => (prompt.trim() === "" ? undefined : prompt)),
+  ),
   locale: Config.String("LOCALE").pipe(Config.withDefault("de-DE")),
   headless: Config.Boolean("HEADLESS").pipe(Config.withDefault(true)),
   concurrency: Config.Int("CONCURRENCY").pipe(Config.withDefault(2)),

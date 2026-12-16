@@ -53,6 +53,7 @@ It listens on `http://127.0.0.1:8000`.
 | `MODEL_URL` | (required) | OpenAI-compatible base URL, including `/v1`. |
 | `MODEL_NAME` | (required) | A model that accepts images. |
 | `MODEL_KEY` | (required) | API key for that endpoint. |
+| `VISION_SYSTEM_PROMPT` | (built in) | Replaces the vision step's system prompt. The answer formats in it must stay, since the answer is parsed as that JSON. |
 | `HOST` | `127.0.0.1` (`0.0.0.0` in the image) | Listen address. |
 | `PORT` | `8000` | Listen port. |
 | `LOCALE` | `de-DE` | Browser locale and challenge language. |
