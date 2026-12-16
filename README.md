@@ -62,7 +62,7 @@ It listens on `http://127.0.0.1:8000`.
 | `VISION_SYSTEM_PROMPT` | (built in) | Replaces the vision step's system prompt. The answer formats in it must stay, since the answer is parsed as that JSON. |
 | `HOST` | `127.0.0.1` (`0.0.0.0` in the image) | Listen address. |
 | `PORT` | `8000` | Listen port. |
-| `LOCALE` | `de-DE` | Browser locale and challenge language. |
+| `LOCALE` | `de-DE` | Browser locale and challenge language. The browser's timezone is the host's (`TZ`): no GeoIP lookup of the proxy's exit IP, so keep both matching the proxies' country. |
 | `BROWSER_OS` | `windows` | The OS the browser fingerprint claims to be (`windows`, `macos`, `linux`). The image only ships the fonts for its build-time `BROWSER_OS`. |
 | `HEADLESS` | `true` | `false` shows the browser window (local runs). |
 | `CONCURRENCY` | `2` | Solves at once. More wait in line. |
