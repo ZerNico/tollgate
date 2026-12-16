@@ -15,6 +15,8 @@ export interface Challenge {
    * (left to right, top to bottom), answered with tile indices.
    */
   readonly layout: { readonly _tag: "canvas" } | { readonly _tag: "grid"; readonly tiles: number }
+  /** A reference picture the instruction compares to ("bigger than the reference object"), PNG. */
+  readonly reference?: Uint8Array | undefined
 }
 
 export const Point = Schema.Struct({ x: Schema.Number, y: Schema.Number })
@@ -35,4 +37,31 @@ export type Answer = typeof Answer.Type
 export const pngSize = (png: Uint8Array): { width: number; height: number } => {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength)
   return { width: view.getUint32(16), height: view.getUint32(20) }
+}
+
+/**
+ * Why `answer` can't be carried out on `challenge` as it is, or `undefined` if it can: the wrong
+ * kind for the layout, a tile index outside the grid or twice, or a point outside the image. Checked
+ * before the first click, since clicks can't be taken back (a second click on a tile unselects it).
+ */
+export const problemWith = (answer: Answer, challenge: Challenge): string | undefined => {
+  const inside = (p: Point) => p.x >= 0 && p.y >= 0 && p.x <= challenge.width && p.y <= challenge.height
+  const { layout } = challenge
+  switch (answer.kind) {
+    case "grid": {
+      if (layout._tag !== "grid") return "tiles answered for a picture"
+      const bad = answer.tiles.find((t) => t < 0 || t >= layout.tiles)
+      if (bad !== undefined) return `tile ${bad} is outside the ${layout.tiles} tiles`
+      if (new Set(answer.tiles).size !== answer.tiles.length) return "a tile is named twice"
+      return undefined
+    }
+    case "points":
+      if (layout._tag !== "canvas") return "points answered for a grid"
+      if (answer.points.length === 0) return "no points"
+      return answer.points.every(inside) ? undefined : "a point is outside the image"
+    case "drag":
+      if (layout._tag !== "canvas") return "a drag answered for a grid"
+      if (answer.moves.length === 0) return "no moves"
+      return answer.moves.every((m) => inside(m.from) && inside(m.to)) ? undefined : "a drag point is outside the image"
+  }
 }

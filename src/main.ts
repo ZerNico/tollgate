@@ -2,7 +2,7 @@ import { createServer } from "node:http"
 import { NodeHttpServer, NodeRuntime } from "@effect/platform-node"
 import { HttpRouter } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { Effect, Layer, Option, Redacted } from "effect"
+import { Effect, Layer, Logger, Option, Redacted, References } from "effect"
 import { Api } from "./api.ts"
 import { Browser } from "./browser.ts"
 import { proxyOf } from "./proxy.ts"
@@ -63,8 +63,23 @@ const TasksApi = HttpApiBuilder.group(Api, "tasks", (handlers) =>
 
 const Server = Layer.unwrap(Effect.gen(function* () {
   const settings = yield* Settings
-  return HttpRouter.serve(HttpApiBuilder.layer(Api).pipe(Layer.provide(TasksApi))).pipe(
+  // Every request (Orbiter polls each task every few seconds) only at debug.
+  return HttpRouter.serve(HttpApiBuilder.layer(Api).pipe(Layer.provide(TasksApi)), {
+    disableLogger: settings.logLevel !== "debug",
+  }).pipe(
     Layer.provide(NodeHttpServer.layer(() => createServer(), { port: settings.port, host: settings.host })),
+  )
+}))
+
+const LEVELS = { debug: "Debug", info: "Info", warn: "Warn", error: "Error" } as const
+const LOGGERS = { logfmt: Logger.consoleLogFmt, json: Logger.consoleJson, pretty: Logger.consolePretty() } as const
+
+/** The log format and level from the settings, for everything below. */
+const Logging = Layer.unwrap(Effect.gen(function* () {
+  const settings = yield* Settings
+  return Layer.mergeAll(
+    Logger.layer([LOGGERS[settings.logFormat]]),
+    Layer.succeed(References.MinimumLogLevel, LEVELS[settings.logLevel]),
   )
 }))
 
@@ -72,6 +87,7 @@ const Main = Server.pipe(
   Layer.provide(Tasks.layer),
   Layer.provide(HCaptcha.layer),
   Layer.provide(Layer.mergeAll(Browser.layer, Vision.layer, Runs.layer)),
+  Layer.provide(Logging),
   Layer.provide(Settings.layer),
 )
 

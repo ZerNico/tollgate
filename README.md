@@ -67,6 +67,8 @@ It listens on `http://127.0.0.1:8000`.
 | `HEADLESS` | `true` | `false` shows the browser window (local runs). |
 | `CONCURRENCY` | `2` | Solves at once. More wait in line. |
 | `SOLVE_TIMEOUT` | `170 seconds` | Per solve, then `ERROR_CAPTCHA_TIMEOUT`. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` adds every HTTP request and the model's answers. |
+| `LOG_FORMAT` | `logfmt` | One line per entry: `logfmt` or `json`. `pretty` is easier to read in a terminal. |
 | `RUNS_DIR` | `runs` (`/data/runs` in the image) | Where each solve's images and answers go. |
 
 ## API

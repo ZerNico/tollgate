@@ -22,6 +22,10 @@ export interface SettingsShape {
   readonly solveTimeout: Duration.Duration
   /** Where each solve's screenshots go. */
   readonly runsDir: string
+  /** Log entries below this level are dropped. `debug` adds HTTP requests and model answers. */
+  readonly logLevel: "debug" | "info" | "warn" | "error"
+  /** One line per entry: `logfmt` or `json`. `pretty` for reading in a terminal. */
+  readonly logFormat: "logfmt" | "json" | "pretty"
 }
 
 const config = Config.all({
@@ -41,6 +45,8 @@ const config = Config.all({
   concurrency: Config.Int("CONCURRENCY").pipe(Config.withDefault(2)),
   solveTimeout: Config.Duration("SOLVE_TIMEOUT").pipe(Config.withDefault(Duration.seconds(170))),
   runsDir: Config.String("RUNS_DIR").pipe(Config.withDefault("runs")),
+  logLevel: Config.Literals(["debug", "info", "warn", "error"], "LOG_LEVEL").pipe(Config.withDefault("info" as const)),
+  logFormat: Config.Literals(["logfmt", "json", "pretty"], "LOG_FORMAT").pipe(Config.withDefault("logfmt" as const)),
 })
 
 export class Settings extends Context.Service<Settings, SettingsShape>()("tollgate/Settings") {
