@@ -49,6 +49,10 @@ export class Browser extends Context.Service<Browser, {
               locale: settings.locale,
               os: settings.browserOs,
               ...(proxy ? { proxy } : {}),
+              // No exit-IP lookup (Camoucat would download a 54 MB GeoIP database for it): the
+              // timezone comes from the host (TZ) and the language from LOCALE, which match a proxy
+              // in the same country.
+              geoip: false,
               // The notices left (an HTTP proxy carries no UDP, canvas readback noise) are expected.
               i_know_what_im_doing: true,
             }),

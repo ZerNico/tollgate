@@ -12,6 +12,13 @@ import { Settings } from "./settings.ts"
 import { Tasks } from "./tasks.ts"
 import { Vision } from "./vision.ts"
 
+// Node runs with --no-warnings, so warnings are printed here: all but Camoucat's advice to look up
+// a proxy's exit IP, which is off on purpose (see Browser).
+process.on("warning", (warning) => {
+  if (warning.name === "LeakWarning" && warning.message.includes("geoip")) return
+  console.warn(`(node:${process.pid}) ${warning.name}: ${warning.message}`)
+})
+
 const HCAPTCHA_TYPES = new Set(["HCaptchaTaskProxyless", "HCaptchaTask"])
 
 const fail = (errorCode: string, errorDescription: string) => ({ errorId: 1, errorCode, errorDescription })

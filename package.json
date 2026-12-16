@@ -14,7 +14,7 @@
   },
   "packageManager": "pnpm@11.20.0",
   "scripts": {
-    "start": "node --env-file-if-exists=.env src/main.ts",
+    "start": "node --no-warnings --env-file-if-exists=.env src/main.ts",
     "build": "node scripts/build.ts",
     "fetch-browser": "node scripts/fetch-browser.ts",
     "typecheck": "tsc --noEmit",
