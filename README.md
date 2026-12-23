@@ -65,6 +65,7 @@ It listens on `http://127.0.0.1:8000`.
 | `LOCALE` | `de-DE` | Browser locale and challenge language. The browser's timezone is the host's (`TZ`): no GeoIP lookup of the proxy's exit IP, so keep both matching the proxies' country. |
 | `BROWSER_OS` | `windows` | The OS the browser fingerprint claims to be (`windows`, `macos`, `linux`). The image only ships the fonts for its build-time `BROWSER_OS`. |
 | `HEADLESS` | `true` | `false` shows the browser window (local runs). |
+| `BROWSER_IDLE` | `5 minutes` | An unused browser closes after this and frees its memory. The next solve starts a new one, which takes a few seconds. |
 | `CONCURRENCY` | `2` | Solves at once. More wait in line. |
 | `SOLVE_TIMEOUT` | `170 seconds` | Per solve, then `ERROR_CAPTCHA_TIMEOUT`. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. `debug` adds every HTTP request and the model's answers. |

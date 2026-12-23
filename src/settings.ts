@@ -17,6 +17,8 @@ export interface SettingsShape {
   /** The OS the browser fingerprint claims to be. */
   readonly browserOs: "windows" | "macos" | "linux"
   readonly headless: boolean
+  /** How long an unused browser stays open. Each holds 100 MB or more. */
+  readonly browserIdle: Duration.Duration
   /** Solves at once. */
   readonly concurrency: number
   readonly solveTimeout: Duration.Duration
@@ -42,6 +44,7 @@ const config = Config.all({
   locale: Config.String("LOCALE").pipe(Config.withDefault("de-DE")),
   browserOs: Config.Literals(["windows", "macos", "linux"], "BROWSER_OS").pipe(Config.withDefault("windows" as const)),
   headless: Config.Boolean("HEADLESS").pipe(Config.withDefault(true)),
+  browserIdle: Config.Duration("BROWSER_IDLE").pipe(Config.withDefault(Duration.minutes(5))),
   concurrency: Config.Int("CONCURRENCY").pipe(Config.withDefault(2)),
   solveTimeout: Config.Duration("SOLVE_TIMEOUT").pipe(Config.withDefault(Duration.seconds(170))),
   runsDir: Config.String("RUNS_DIR").pipe(Config.withDefault("runs")),
