@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/ZerNico/tollgate/compare/v0.3.0...v0.3.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* close a browser once it has been idle for a while ([#9](https://github.com/ZerNico/tollgate/issues/9)) ([7dce3a5](https://github.com/ZerNico/tollgate/commit/7dce3a5964f34e86b57ee7a592067842ca43993e))
+* no GeoIP lookup, so Camoucat downloads no GeoIP database ([#6](https://github.com/ZerNico/tollgate/issues/6)) ([b47f5ca](https://github.com/ZerNico/tollgate/commit/b47f5ca988eeafd85cacf89986fc3e6a12a9dc65))
+
 ## [0.3.0](https://github.com/ZerNico/tollgate/compare/v0.2.1...v0.3.0) (2026-12-16)
 
 
