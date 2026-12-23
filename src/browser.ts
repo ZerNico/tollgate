@@ -1,6 +1,6 @@
 import { Camoucat, NewContext } from "camoucore/camoucat"
-import type { Browser as PwBrowser, Page } from "playwright-core"
-import { Context, Data, Effect, Layer, type Scope, Semaphore } from "effect"
+import type { Page } from "playwright-core"
+import { Context, Data, Effect, Layer, RcMap, type Scope } from "effect"
 import { Settings } from "./settings.ts"
 
 export class BrowserError extends Data.TaggedError("BrowserError")<{
@@ -15,33 +15,30 @@ export interface Proxy {
   readonly password?: string | undefined
 }
 
-const keyOf = (proxy?: Proxy) =>
-  proxy ? `${proxy.server}\n${proxy.username ?? ""}\n${proxy.password ?? ""}` : "direct"
+/** A proxy as a map key (`""` without one), and back. */
+const keyOf = (proxy?: Proxy) => (proxy ? JSON.stringify([proxy.server, proxy.username, proxy.password]) : "")
+const proxyOfKey = (key: string): Proxy | undefined => {
+  if (key === "") return undefined
+  const [server, username, password] = JSON.parse(key) as [string, string | null, string | null]
+  return { server, username: username ?? undefined, password: password ?? undefined }
+}
 
 /**
  * One Camoucat browser per proxy (and one without), launched with that proxy, so everything a
  * browser sends, its own background connections included, leaves through the same proxy as its
- * solves. Each solve gets its own context (and fingerprint) in the browser for its proxy.
+ * solves. Each solve gets its own context (and fingerprint) in the browser for its proxy. A
+ * browser starts with the first solve that needs it and closes once unused for `browserIdle`.
  */
 export class Browser extends Context.Service<Browser, {
   readonly page: (proxy?: Proxy) => Effect.Effect<Page, BrowserError, Scope.Scope>
 }>()("tollgate/Browser") {
   static readonly layer = Layer.effect(Browser, Effect.gen(function* () {
     const settings = yield* Settings
-    const browsers = new Map<string, PwBrowser>()
-    // One launch at a time, so two solves for a new proxy don't start two browsers.
-    const launching = yield* Semaphore.make(1)
-
-    yield* Effect.addFinalizer(() =>
-      Effect.promise(() => Promise.allSettled([...browsers.values()].map((b) => b.close()))),
-    )
-
-    const browserFor = (proxy?: Proxy) =>
-      launching.withPermits(1)(Effect.gen(function* () {
-        const key = keyOf(proxy)
-        const running = browsers.get(key)
-        if (running?.isConnected()) return running
-        const browser = yield* Effect.tryPromise({
+    const launch = Effect.fnUntraced(function* (key: string) {
+      const proxy = proxyOfKey(key)
+      const about = { proxy: proxy?.server ?? "none" }
+      const browser = yield* Effect.acquireRelease(
+        Effect.tryPromise({
           try: () =>
             Camoucat({
               headless: settings.headless,
@@ -57,16 +54,29 @@ export class Browser extends Context.Service<Browser, {
               i_know_what_im_doing: true,
             }),
           catch: (cause) => new BrowserError({ message: "Camoucat did not start", cause }),
-        })
-        browsers.set(key, browser)
-        yield* Effect.logInfo("Camoucat started").pipe(Effect.annotateLogs({
-          version: browser.version(),
-          os: settings.browserOs,
-          proxy: proxy?.server ?? "none",
-          browsers: browsers.size,
-        }))
-        return browser
-      }))
+        }),
+        (b) =>
+          Effect.promise(() => b.close()).pipe(
+            Effect.ignore,
+            Effect.andThen(Effect.logInfo("Camoucat closed").pipe(Effect.annotateLogs(about))),
+          ),
+      )
+      yield* Effect.logInfo("Camoucat started").pipe(
+        Effect.annotateLogs({ version: browser.version(), os: settings.browserOs, ...about }),
+      )
+      return browser
+    })
+    const browsers = yield* RcMap.make({ lookup: launch, idleTimeToLive: settings.browserIdle })
+
+    /** The browser for `proxy`, in use until the scope closes. A failed or crashed one is replaced. */
+    const browserFor = Effect.fnUntraced(function* (proxy?: Proxy) {
+      const key = keyOf(proxy)
+      const forget = RcMap.invalidate(browsers, key)
+      const browser = yield* RcMap.get(browsers, key).pipe(Effect.tapError(() => forget))
+      if (browser.isConnected()) return browser
+      yield* forget
+      return yield* RcMap.get(browsers, key).pipe(Effect.tapError(() => forget))
+    })
 
     const page = Effect.fn("Browser.page")(function* (proxy?: Proxy) {
       const browser = yield* browserFor(proxy)
