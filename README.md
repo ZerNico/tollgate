@@ -27,7 +27,7 @@ docker run -d --name tollgate -p 127.0.0.1:8000:8000 \
   -e MODEL_NAME=your-vision-model \
   -e MODEL_KEY=sk-... \
   -v tollgate-data:/data \
-  ghcr.io/zernico/tollgate:latest
+  ghcr.io/byzeni/tollgate:latest
 ```
 
 The image (amd64 and arm64, about 3 GB unpacked) contains the server bundle, the Camoucat browser with its fingerprint data and the system libraries it needs. To save about 1 GB it keeps only the fonts a Windows fingerprint uses. Build with `--build-arg BROWSER_OS=macos` (or `linux`) for another OS.
@@ -132,7 +132,7 @@ pnpm check   # typecheck, tests and the bundle
 
 Locally the code runs as TypeScript directly on Node 24 (type stripping). `pnpm build` bundles it into `dist/main.js` with esbuild, which is what the image runs, so only `camoucore` and `playwright-core` are runtime dependencies. Built with [Effect 4](https://effect.website). `src/providers/hcaptcha.ts` is the widget logic, `src/vision.ts` the model call, `src/tasks.ts` the queue and `src/main.ts` the HTTP API.
 
-Releases use [Release Please](https://github.com/googleapis/release-please): conventional commits on `main` open a release PR. Merging it tags the version, publishes the GitHub release and pushes `ghcr.io/zernico/tollgate:<version>` and `:latest`.
+Releases use [Release Please](https://github.com/googleapis/release-please): conventional commits on `main` open a release PR. Merging it tags the version, publishes the GitHub release and pushes `ghcr.io/byzeni/tollgate:<version>` and `:latest`.
 
 ## License
 
