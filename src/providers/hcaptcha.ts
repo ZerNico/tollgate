@@ -1,7 +1,7 @@
 import type { Frame, Locator, Page } from "playwright-core"
 import { Context, Duration, Effect, Layer } from "effect"
 import { Browser } from "../browser.ts"
-import { type Answer, type Challenge, pngSize, problemWith } from "../challenge.ts"
+import { type Answer, type Challenge, pictureChange, pngSize, problemWith } from "../challenge.ts"
 import { Runs } from "../runs.ts"
 import { Settings } from "../settings.ts"
 import { SolveError, type SolveRequest, type Solution } from "../solve.ts"
@@ -214,22 +214,27 @@ const apply = (page: Page, answer: Answer, challenge: Challenge, area: Area, til
 const submit = (frame: Frame) =>
   pw("submitting", () => frame.locator(".button-submit").first().click({ timeout: 5000 }))
 
-const sameBytes = (a: Uint8Array, b: Uint8Array) => a.byteLength === b.byteLength && a.every((v, i) => v === b[i])
+/** While it checks an answer, hCaptcha dims the picture (2 % change). A new round changes 38 % or more. */
+const NEW_ROUND = 0.1
+
+/** hCaptcha is done with the challenge: it gave a token or an error, or closed it. */
+const finished = (page: Page) =>
+  Effect.gen(function* () {
+    const now = yield* state(page)
+    return Boolean(now.token || now.error) || !(yield* shownChallenge(page))
+  })
 
 /**
- * Waits (up to 10 s) after a submit until the round is over: a token or an error, the challenge
- * gone, or a different picture in `area`. Reading earlier answers the old round again while
- * hCaptcha is still switching pages.
+ * Waits (up to 20 s) after a submit until the round is over: the challenge finished, or a new
+ * picture in `area`. Reading earlier takes the old round, still being checked, for a new one.
  */
 const roundOver = (page: Page, area: Area, answered: Uint8Array) =>
   Effect.gen(function* () {
-    for (let attempt = 0; attempt < 20; attempt++) {
+    for (let attempt = 0; attempt < 40; attempt++) {
       yield* pause(500)
-      const now = yield* state(page)
-      if (now.token || now.error) return
-      if (!(yield* shownChallenge(page))) return
+      if (yield* finished(page)) return
       const shot = yield* pw("screenshot", () => page.screenshot({ type: "png", clip: area })).pipe(Effect.option)
-      if (shot._tag === "Some" && !sameBytes(new Uint8Array(shot.value), answered)) return
+      if (shot._tag === "Some" && pictureChange(new Uint8Array(shot.value), answered) > NEW_ROUND) return
     }
   })
 
@@ -303,19 +308,25 @@ export class HCaptcha extends Context.Service<HCaptcha, {
           yield* Effect.logInfo("unusable answer, asking again").pipe(Effect.annotateLogs({ round, why: problem }))
           continue
         }
+        // hCaptcha can finish while the model looks at the picture: the token is picked up next turn.
+        if (yield* finished(page)) continue
         // A step that fails before the first click (an overlay over the tiles, a page switching) gets
         // the round read again. After a click it can't: a second click on a tile unselects it.
         const done = { clicks: 0 }
         const applied = yield* apply(page, answer, challenge, area, tiles, done).pipe(Effect.result)
         if (applied._tag === "Failure") {
-          if (done.clicks > 0) return yield* applied.failure
+          if (done.clicks > 0 && !(yield* finished(page))) return yield* applied.failure
           yield* Effect.logInfo("answer not carried out, looking again").pipe(Effect.annotateLogs({ round, why: applied.failure.message }))
           continue
         }
         yield* pause(500)
         const shot = yield* pw("screenshot", () => page.screenshot({ type: "png", clip: area })).pipe(Effect.option)
         if (shot._tag === "Some") yield* runs.save(request.taskId, `${round}-clicked.png`, new Uint8Array(shot.value))
-        yield* submit(frame)
+        const submitted = yield* submit(frame).pipe(Effect.result)
+        if (submitted._tag === "Failure") {
+          if (yield* finished(page)) continue
+          return yield* submitted.failure
+        }
         yield* roundOver(page, area, shot._tag === "Some" ? new Uint8Array(shot.value) : challenge.image)
       }
 

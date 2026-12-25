@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Answer, pngSize, problemWith } from "../src/challenge.ts"
+import { PNG } from "pngjs"
+import { Answer, pictureChange, pngSize, problemWith } from "../src/challenge.ts"
 
 /** A minimal PNG header (signature + IHDR) for the given size. */
 const png = (width: number, height: number) => {
@@ -63,5 +64,25 @@ describe("problemWith", () => {
     expect(problemWith({ kind: "drag", moves: [] }, canvas)).toBe("no moves")
     expect(problemWith({ kind: "grid", tiles: [1] }, canvas)).toBe("tiles answered for a picture")
     expect(problemWith({ kind: "points", points: [{ x: 1, y: 1 }] }, grid)).toBe("points answered for a grid")
+  })
+})
+
+describe("pictureChange", () => {
+  /** A 10x10 gray picture with its first `marked` pixels white. */
+  const picture = (gray: number, marked = 0, size = 10) => {
+    const image = new PNG({ width: size, height: size })
+    for (let i = 0; i < size * size; i++) image.data.set([...Array(3).fill(i < marked ? 255 : gray), 255], i * 4)
+    return new Uint8Array(PNG.sync.write(image))
+  }
+
+  it("ignores slight dimming and counts clearly changed pixels", () => {
+    expect(pictureChange(picture(100), picture(100))).toBe(0)
+    expect(pictureChange(picture(100), picture(110))).toBe(0)
+    expect(pictureChange(picture(100), picture(100, 2))).toBeCloseTo(0.02)
+    expect(pictureChange(picture(100), picture(200))).toBe(1)
+  })
+
+  it("takes pictures of different sizes as changed", () => {
+    expect(pictureChange(picture(100), picture(100, 0, 12))).toBe(1)
   })
 })

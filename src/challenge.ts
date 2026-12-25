@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { PNG } from "pngjs"
 
 /**
  * A challenge as the vision step sees it, whatever widget it came from: the instruction, one
@@ -64,4 +65,15 @@ export const problemWith = (answer: Answer, challenge: Challenge): string | unde
       if (answer.moves.length === 0) return "no moves"
       return answer.moves.every((m) => inside(m.from) && inside(m.to)) ? undefined : "a drag point is outside the image"
   }
+}
+
+/** The share of pixels (0 to 1) that clearly differ between two PNGs. 1 for different sizes. */
+export const pictureChange = (a: Uint8Array, b: Uint8Array): number => {
+  const [x, y] = [PNG.sync.read(Buffer.from(a)), PNG.sync.read(Buffer.from(b))]
+  if (x.width !== y.width || x.height !== y.height) return 1
+  let changed = 0
+  for (let i = 0; i < x.data.length; i += 4) {
+    if ([0, 1, 2].some((c) => Math.abs(x.data[i + c]! - y.data[i + c]!) > 16)) changed += 1
+  }
+  return changed / (x.width * x.height)
 }
