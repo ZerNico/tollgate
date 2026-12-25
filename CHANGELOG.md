@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/byzeni/tollgate/compare/v0.3.1...v0.3.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* a round still being checked is no longer answered twice ([#11](https://github.com/byzeni/tollgate/issues/11)) ([6e44e28](https://github.com/byzeni/tollgate/commit/6e44e28b2353339b449ba462aa992642c3fb6ada))
+
 ## [0.3.1](https://github.com/ZerNico/tollgate/compare/v0.3.0...v0.3.1) (2026-12-23)
 
 
