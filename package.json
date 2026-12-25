@@ -30,8 +30,10 @@
     "@effect/platform-node": "4.2.1",
     "@effect/vitest": "4.2.1",
     "@types/node": "^24.19.5",
+    "@types/pngjs": "^6.0.5",
     "effect": "4.2.1",
     "esbuild": "^0.28.2",
+    "pngjs": "^7.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
