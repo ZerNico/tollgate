@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/byzeni/tollgate/compare/v0.3.2...v0.3.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* open the page again when the widget doesn't load ([#13](https://github.com/byzeni/tollgate/issues/13)) ([4c11731](https://github.com/byzeni/tollgate/commit/4c117310df8b92630747f7b1ab6320c4cdc8841e))
+
 ## [0.3.2](https://github.com/byzeni/tollgate/compare/v0.3.1...v0.3.2) (2026-12-25)
 
 

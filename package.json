@@ -1,6 +1,6 @@
 {
   "name": "tollgate",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Self-hosted hCaptcha solver with a YesCaptcha-compatible API, Camoucat and a vision model of your choice.",
   "private": true,
   "license": "MIT",
