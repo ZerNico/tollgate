@@ -109,6 +109,8 @@ export const widgetOpener = (lang: string) =>
       if (shot._tag === "Some") yield* save(`0-not-loaded-${attempt}.png`, new Uint8Array(shot.value))
       if (last) return yield* opened.failure
       yield* pause(1000)
+      // Opening a URL with a fragment again only moves within the page, so leave the page first.
+      yield* pw("leaving the page", () => page.goto("about:blank", { timeout: 5000 })).pipe(Effect.ignore)
     }
   })
 
