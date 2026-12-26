@@ -60,6 +60,60 @@ const state = (page: Page) =>
     })),
   )
 
+/** Times the widget page is opened before giving up on it. */
+const OPEN_ATTEMPTS = 3
+
+const checkboxOf = (page: Page) => page.frameLocator("iframe[src*='frame=checkbox']").first().locator("#checkbox")
+
+/**
+ * Opens the widget page and waits until the widget can be used. hCaptcha's script or its frame
+ * sometimes doesn't load, and waiting longer doesn't bring it back, so the page is opened again.
+ * What didn't load goes into the log, without query strings.
+ */
+export const widgetOpener = (lang: string) =>
+  Effect.fnUntraced(function* (page: Page, request: SolveRequest, save: (name: string, data: Uint8Array) => Effect.Effect<void>) {
+    const target = new URL(request.websiteURL)
+    yield* pw("routing the page", () =>
+      page.route((url) => url.origin === target.origin && url.pathname === target.pathname, (route) =>
+        route.request().resourceType() === "document"
+          ? route.fulfill({ contentType: "text/html", body: widgetPage(request, lang) })
+          : route.continue()),
+    )
+    let problems: Array<string> = []
+    const note = (url: string, what: string) => {
+      const { host, pathname } = new URL(url)
+      problems.push(`${host}${pathname} ${what}`)
+    }
+    page.on("requestfailed", (r) => note(r.url(), r.failure()?.errorText ?? "failed"))
+    page.on("response", (r) => {
+      if (r.status() >= 400) note(r.url(), String(r.status()))
+    })
+
+    const open = Effect.gen(function* () {
+      yield* pw("opening the page", () => page.goto(request.websiteURL, { waitUntil: "load", timeout: 30_000 }))
+      // The load event waits for hCaptcha's script, which calls back at once or shortly after it.
+      yield* pw("waiting for hCaptcha's script", () =>
+        page.locator("body[data-tg-ready]").waitFor({ state: "attached", timeout: 5000 }))
+      if (!request.invisible) yield* pw("waiting for the checkbox", () => checkboxOf(page).waitFor({ timeout: 20_000 }))
+    })
+
+    for (let attempt = 1; ; attempt++) {
+      problems = []
+      const opened = yield* open.pipe(Effect.result)
+      if (opened._tag === "Success") return
+      const last = attempt === OPEN_ATTEMPTS
+      yield* Effect.logWarning(last ? "widget did not load" : "widget did not load, opening the page again").pipe(
+        Effect.annotateLogs({ attempt, why: opened.failure.message, failedRequests: problems.slice(0, 5).join(", ") || "none" }),
+      )
+      const shot = yield* pw("screenshot", () => page.screenshot({ type: "png", timeout: 5000 })).pipe(Effect.option)
+      if (shot._tag === "Some") yield* save(`0-not-loaded-${attempt}.png`, new Uint8Array(shot.value))
+      if (last) return yield* opened.failure
+      yield* pause(1000)
+      // Opening a URL with a fragment again only moves within the page, so leave the page first.
+      yield* pw("leaving the page", () => page.goto("about:blank", { timeout: 5000 })).pipe(Effect.ignore)
+    }
+  })
+
 /** The challenge frame while it is shown on screen. */
 const shownChallenge = (page: Page) =>
   Effect.gen(function* () {
@@ -248,29 +302,19 @@ export class HCaptcha extends Context.Service<HCaptcha, {
     const runs = yield* Runs
     const settings = yield* Settings
     const lang = settings.locale.split("-")[0] ?? "en"
+    const openWidget = widgetOpener(lang)
 
     const solve = Effect.fn("HCaptcha.solve")(function* (request: SolveRequest) {
       const page = yield* browser.page(request.proxy).pipe(
         Effect.mapError((e) => new SolveError({ code: "ERROR_PROXY_CONNECT_REFUSED", message: e.message, cause: e })),
       )
-      const target = new URL(request.websiteURL)
-      yield* pw("routing the page", () =>
-        page.route((url) => url.origin === target.origin && url.pathname === target.pathname, (route) =>
-          route.request().resourceType() === "document"
-            ? route.fulfill({ contentType: "text/html", body: widgetPage(request, lang) })
-            : route.continue()),
-      )
-      yield* pw("opening the page", () => page.goto(request.websiteURL, { waitUntil: "load", timeout: 45_000 }))
-      const opened = yield* pw("reading the page", () => page.evaluate(() => ({ title: document.title, url: location.href, widget: document.body.getAttribute("data-tg-ready") === "1" })))
-      yield* Effect.logDebug("page opened").pipe(Effect.annotateLogs(opened))
+      yield* openWidget(page, request, (name, data) => runs.save(request.taskId, name, data))
       const pageShot = yield* pw("screenshot", () => page.screenshot({ type: "png" })).pipe(Effect.option)
       if (pageShot._tag === "Some") yield* runs.save(request.taskId, "0-page.png", new Uint8Array(pageShot.value))
 
       if (!request.invisible) {
-        const checkbox = page.frameLocator("iframe[src*='frame=checkbox']").first().locator("#checkbox")
-        yield* pw("waiting for the checkbox", () => checkbox.waitFor({ timeout: 30_000 }))
         yield* pause(800 + Math.random() * 700)
-        yield* pw("clicking the checkbox", () => checkbox.click())
+        yield* pw("clicking the checkbox", () => checkboxOf(page).click())
       }
 
       let round = 0

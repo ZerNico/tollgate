@@ -118,7 +118,7 @@ Error codes: `ERROR_KEY_DOES_NOT_EXIST`, `ERROR_TASK_NOT_SUPPORTED`, `ERROR_BAD_
 ## How a solve works
 
 1. A fresh browser context (its own fingerprint, and the task's proxy) opens `websiteURL`. tollgate answers that request itself with a page holding only the widget for `websiteKey`, so hCaptcha sees the real origin without the site's scripts, banners or overlays.
-2. It clicks the checkbox (or runs an invisible widget) and waits for a challenge.
+2. It clicks the checkbox (or runs an invisible widget) and waits for a challenge. If the widget doesn't load, the page is opened again, up to three times.
 3. Each round: the instruction is read as text and the challenge picture is cut out below hCaptcha's instruction banner. Both go to the model, which answers with points to click, drags, or tile indices.
 4. The answer is mapped from image pixels to the page and carried out, then the round is submitted. This repeats until hCaptcha hands out a token, reports an error, or 8 rounds pass.
 
